@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panic on Board! — Interactive Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0D0D1A; color: #E0E0FF; font-family: 'Segoe UI', Arial, sans-serif; min-height: 100vh; }
+
+  /* LAYOUT */
+  .game-wrap { display: grid; grid-template-columns: 180px 1fr 280px; grid-template-rows: auto 1fr auto; min-height: 100vh; gap: 0; }
+  .top-bar { grid-column: 1/-1; background: #080812; border-bottom: 1px solid #FF4D2030; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; }
+  .sidebar-left { background: #0A0A16; border-right: 1px solid #1A1A30; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .main-area { padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+  .sidebar-right { background: #0A0A16; border-left: 1px solid #1A1A30; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .bottom-bar { grid-column: 1/-1; background: #080812; border-top: 1px solid #1A1A30; padding: 10px 20px; display: flex; align-items: center; gap: 12px; }
+
+  /* TOP BAR */
+  .logo { font-size: 15px; font-weight: 700; color: #FF4D20; letter-spacing: 1px; }
+  .turn-track { display: flex; gap: 4px; align-items: center; }
+  .turn-pip { width: 22px; height: 22px; border-radius: 50%; background: #1A1A2E; border: 1px solid #2A2A44; font-size: 10px; display: flex; align-items: center; justify-content: center; color: #444466; font-weight: 700; transition: all 0.3s; }
+  .turn-pip.done { background: #1A3A1A; border-color: #2A6A2A; color: #4AE04A; }
+  .turn-pip.current { background: #FF4D20; border-color: #FF4D20; color: #fff; transform: scale(1.2); }
+  .turn-pip.danger { background: #8A1A1A; border-color: #CC3030; color: #FF6060; }
+  .turn-label { font-size: 11px; color: #666688; margin-right: 6px; }
+
+  /* TUTORIAL BOX */
+  .tutorial-box { background: #12122A; border: 1px solid #FF4D2050; border-radius: 10px; padding: 14px 16px; }
+  .tutorial-step { font-size: 11px; color: #FF4D20; font-weight: 700; letter-spacing: 1px; margin-bottom: 6px; }
+  .tutorial-text { font-size: 13px; color: #CCCCEE; line-height: 1.6; }
+  .tutorial-text b { color: #FF9060; }
+  .tutorial-arrow { display: inline-block; margin-top: 8px; font-size: 12px; color: #FF4D20; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* BOARD */
+  .board-container { background: #10102A; border: 1px solid #1A1A3A; border-radius: 10px; padding: 12px; }
+  .board-header { text-align: center; font-size: 11px; color: #FF4D20; letter-spacing: 2px; margin-bottom: 8px; font-weight: 700; }
+  .board-rows { display: flex; flex-direction: column; gap: 3px; }
+  .board-row { display: flex; align-items: center; gap: 3px; }
+  .row-num { width: 20px; font-size: 10px; color: #444466; text-align: right; flex-shrink: 0; }
+  .seat { width: 28px; height: 20px; border-radius: 3px; transition: all 0.3s; position: relative; flex-shrink: 0; }
+  .seat.normal { background: #2A4A7A; border: 1px solid #3A6AAA; }
+  .seat.final { background: #7A4A10; border: 1px solid #AA6A20; }
+  .seat.cockpit { background: #1A1A1A; border: 1px solid #FF4D20; }
+  .seat.has-player { border-width: 2px; }
+  .seat.trap { background: #4A1A1A !important; border-color: #CC3030 !important; }
+  .corridor { width: 20px; background: #0D0D1A; flex-shrink: 0; }
+  .pawn { width: 18px; height: 14px; border-radius: 3px; margin: 2px auto; font-size: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; }
+  .cockpit-row { height: 24px; background: #1A0808; border: 1px solid #FF4D20; border-radius: 4px; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #FF4D20; letter-spacing: 2px; font-weight: 700; }
+  .zone-label { font-size: 9px; color: #AA6A20; text-align: center; margin: 3px 0; letter-spacing: 1px; }
+
+  /* CARDS */
+  .section-label { font-size: 10px; color: #444466; letter-spacing: 1px; font-weight: 700; margin-bottom: 4px; }
+  .mov-card-area { background: #12122A; border-radius: 8px; padding: 10px; text-align: center; min-height: 60px; display: flex; align-items: center; justify-content: center; }
+  .mov-card { width: 60px; height: 80px; background: #1A1A3A; border: 2px solid #3A3A6A; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; }
+  .mov-card:hover:not(.drawn):not(.disabled) { border-color: #FF4D20; transform: translateY(-4px); }
+  .mov-card.drawn { border-color: #FF4D20; background: #2A1A0A; animation: cardFlip 0.4s ease; }
+  .mov-card .card-val { font-size: 32px; font-weight: 700; color: #FF9060; }
+  .mov-card .card-label { font-size: 9px; color: #666688; margin-top: 2px; }
+  .mov-card.back .card-val { font-size: 18px; color: #3A3A6A; }
+  @keyframes cardFlip { 0%{transform:rotateY(90deg) scale(0.8)} 100%{transform:rotateY(0) scale(1)} }
+
+  .hand-area { display: flex; flex-wrap: wrap; gap: 6px; }
+  .action-card { width: 72px; min-height: 90px; border-radius: 8px; border: 1px solid #2A2A44; padding: 6px 5px; cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+  .action-card:hover:not(.disabled) { transform: translateY(-6px); border-color: #FF4D20; z-index: 10; }
+  .action-card.selected { border-color: #FF4D20; border-width: 2px; transform: translateY(-8px); box-shadow: 0 0 12px #FF4D2040; }
+  .action-card.disabled { opacity: 0.4; cursor: not-allowed; }
+  .action-card.type-vantaggio { background: #0A1A0A; }
+  .action-card.type-svantaggio { background: #1A0A0A; }
+  .action-card.type-oggetto { background: #0A0A1A; }
+  .action-card.type-evento { background: #1A1A0A; }
+  .action-card.type-trappola { background: #1A0808; }
+  .card-type-badge { font-size: 7px; font-weight: 700; letter-spacing: 1px; padding: 2px 5px; border-radius: 3px; }
+  .type-vantaggio .card-type-badge { background: #1A4A1A; color: #60D060; }
+  .type-svantaggio .card-type-badge { background: #4A1A1A; color: #E06060; }
+  .type-oggetto .card-type-badge { background: #1A1A4A; color: #6090FF; }
+  .type-evento .card-type-badge { background: #3A3A1A; color: #D0C060; }
+  .type-trappola .card-type-badge { background: #3A1010; color: #FF7060; }
+  .card-name { font-size: 9px; color: #CCCCEE; text-align: center; line-height: 1.3; }
+  .card-effect { font-size: 8px; color: #666688; text-align: center; line-height: 1.3; margin-top: 2px; }
+  .card-played-count { font-size: 10px; color: #666688; }
+
+  /* PLAYERS SIDEBAR */
+  .player-card { background: #12122A; border-radius: 8px; padding: 10px; border: 1px solid #1A1A3A; }
+  .player-card.you { border-color: #FF4D2050; }
+  .player-card.ai { border-color: #2A2A44; }
+  .player-name { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+  .player-pos { font-size: 11px; color: #666688; }
+  .player-pos span { color: #CCCCEE; }
+  .player-hand-count { font-size: 10px; color: #444466; margin-top: 3px; }
+  .player-field { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+  .field-obj { font-size: 8px; background: #1A1A3A; border: 1px solid #3A3A6A; border-radius: 3px; padding: 2px 5px; color: #6090FF; }
+  .you-tag { font-size: 9px; background: #FF4D2020; color: #FF4D20; border-radius: 3px; padding: 1px 5px; display: inline-block; margin-bottom: 4px; }
+  .ai-tag { font-size: 9px; background: #2A2A4420; color: #8888AA; border-radius: 3px; padding: 1px 5px; display: inline-block; margin-bottom: 4px; }
+
+  /* LOG */
+  .log-area { background: #080812; border-radius: 8px; padding: 8px 10px; max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .log-entry { font-size: 11px; line-height: 1.4; padding: 2px 0; border-bottom: 1px solid #0F0F1A; }
+  .log-entry:last-child { border-bottom: none; }
+  .log-move { color: #6090FF; }
+  .log-card { color: #60D060; }
+  .log-bad { color: #E06060; }
+  .log-event { color: #D0C060; }
+  .log-system { color: #444466; font-style: italic; }
+  .log-win { color: #4AE04A; font-weight: 700; }
+
+  /* BUTTONS */
+  .btn { padding: 8px 18px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s; font-family: inherit; }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: #FF4D20; color: #fff; }
+  .btn-primary:hover { background: #FF6640; }
+  .btn-primary:disabled { background: #3A2010; color: #664430; cursor: not-allowed; }
+  .btn-secondary { background: #1A1A2E; color: #8888AA; border: 1px solid #2A2A44; }
+  .btn-secondary:hover { border-color: #4A4A66; color: #CCCCEE; }
+  .btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-danger { background: #CC3030; color: #fff; }
+  .btn-sm { padding: 5px 12px; font-size: 11px; }
+
+  /* PHASE INDICATOR */
+  .phase-bar { display: flex; gap: 6px; }
+  .phase-pill { font-size: 10px; padding: 4px 10px; border-radius: 12px; border: 1px solid #2A2A44; color: #444466; transition: all 0.3s; }
+  .phase-pill.active { background: #FF4D2020; border-color: #FF4D20; color: #FF9060; font-weight: 700; }
+  .phase-pill.done-phase { background: #1A3A1A; border-color: #2A6A2A; color: #4AE04A; }
+
+  /* OVERLAY */
+  .overlay { position: fixed; inset: 0; background: #0D0D1Aee; display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .overlay-box { background: #12122A; border: 1px solid #FF4D20; border-radius: 16px; padding: 32px; max-width: 440px; text-align: center; }
+  .overlay-box h2 { font-size: 26px; color: #FF4D20; margin-bottom: 12px; }
+  .overlay-box p { font-size: 14px; color: #AAAACC; line-height: 1.7; margin-bottom: 20px; }
+  .overlay-box.win h2 { color: #4AE04A; }
+  .overlay-box.loss h2 { color: #E04A4A; }
+
+  /* CHAR SELECT */
+  .char-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+  .char-option { background: #1A1A2E; border: 1px solid #2A2A44; border-radius: 10px; padding: 12px; cursor: pointer; transition: all 0.2s; text-align: left; }
+  .char-option:hover { border-color: #FF4D20; background: #1A1A3A; }
+  .char-option.selected { border-color: #FF4D20; background: #2A1A0A; }
+  .char-option h4 { font-size: 13px; color: #FF9060; margin-bottom: 4px; }
+  .char-option p { font-size: 11px; color: #8888AA; line-height: 1.4; }
+
+  /* NOTIFICATION */
+  .notif { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); background: #1A1A2E; border: 1px solid #FF4D20; border-radius: 8px; padding: 10px 20px; font-size: 13px; color: #FF9060; z-index: 200; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  .notif.show { opacity: 1; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: #0D0D1A; }
+  ::-webkit-scrollbar-thumb { background: #2A2A44; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div class="notif" id="notif"></div>
+
+<!-- CHARACTER SELECT OVERLAY -->
+<div class="overlay" id="charSelect">
+  <div class="overlay-box">
+    <h2 style="color:#FF4D20;font-size:22px;">PANIC ON BOARD!</h2>
+    <p>Choose your character. You'll play against <b style="color:#8888AA">3 AI passengers</b>. First to reach the cockpit wins — but if nobody makes it by turn 10, everyone loses.</p>
+    <div class="char-grid">
+      <div class="char-option" onclick="selectChar(0)">
+        <h4>Alice</h4><p>Passive: holds up to 5 cards instead of 4</p>
+      </div>
+      <div class="char-option" onclick="selectChar(1)">
+        <h4>Bruno</h4><p>Once per game: play a card during another player's turn</p>
+      </div>
+      <div class="char-option" onclick="selectChar(2)">
+        <h4>Carla</h4><p>Passive: if last place, gain +1 movement</p>
+      </div>
+      <div class="char-option" onclick="selectChar(3)">
+        <h4>Diego</h4><p>Once per game: look at an opponent's hand and steal 1 card</p>
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="startGame()" id="startBtn" disabled>Board the plane</button>
+  </div>
+</div>
+
+<!-- END GAME OVERLAY -->
+<div class="overlay" id="endOverlay" style="display:none;">
+  <div class="overlay-box" id="endBox">
+    <h2 id="endTitle">YOU WIN!</h2>
+    <p id="endText"></p>
+    <button class="btn btn-primary" onclick="location.reload()">Play again</button>
+  </div>
+</div>
+
+<div class="game-wrap">
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <div class="logo">PANIC ON BOARD!</div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="turn-label">TURN</span>
+      <div class="turn-track" id="turnTrack"></div>
+    </div>
+    <div class="phase-bar" id="phaseBar">
+      <div class="phase-pill" id="ph1">1. Move</div>
+      <div class="phase-pill" id="ph2">2. Draw</div>
+      <div class="phase-pill" id="ph3">3. Play</div>
+      <div class="phase-pill" id="ph4">End turn</div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR LEFT: BOARD -->
+  <div class="sidebar-left">
+    <div class="section-label">BOARD</div>
+    <div class="board-container" id="boardContainer">
+      <div class="board-header">COCKPIT</div>
+      <div class="cockpit-row">ROW 0</div>
+      <div id="boardRows" class="board-rows"></div>
+    </div>
+  </div>
+
+  <!-- MAIN AREA -->
+  <div class="main-area">
+
+    <!-- TUTORIAL -->
+    <div class="tutorial-box" id="tutorialBox">
+      <div class="tutorial-step" id="tutorialStep">WELCOME</div>
+      <div class="tutorial-text" id="tutorialText">Select your character to begin the demo.</div>
+      <div class="tutorial-arrow" id="tutorialArrow">▼ Follow the instructions below</div>
+    </div>
+
+    <!-- MOVEMENT CARD -->
+    <div>
+      <div class="section-label">MOVEMENT CARD</div>
+      <div class="mov-card-area">
+        <div class="mov-card back" id="movCard" onclick="drawMovement()">
+          <div class="card-val">?</div>
+          <div class="card-label">tap to draw</div>
+        </div>
+        <div id="movResult" style="margin-left:16px;display:none;">
+          <div style="font-size:13px;color:#AAAACC;">You draw <b id="movVal" style="color:#FF9060;font-size:20px;">–</b></div>
+          <div style="font-size:11px;color:#666688;margin-top:4px;" id="movDesc"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HAND -->
+    <div>
+      <div class="section-label" style="display:flex;justify-content:space-between;">
+        <span>YOUR HAND</span>
+        <span class="card-played-count" id="playedCount">Played: 0 / 2</span>
+      </div>
+      <div class="hand-area" id="handArea"></div>
+    </div>
+
+    <!-- LOG -->
+    <div>
+      <div class="section-label">GAME LOG</div>
+      <div class="log-area" id="logArea"></div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR RIGHT: PLAYERS -->
+  <div class="sidebar-right">
+    <div class="section-label">PASSENGERS</div>
+    <div id="playerCards"></div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottom-bar">
+    <button class="btn btn-primary" id="btnDraw" onclick="drawMovement()" disabled>Draw movement</button>
+    <button class="btn btn-secondary" id="btnPlayCard" onclick="playSelectedCard()" disabled>Play card</button>
+    <button class="btn btn-secondary" id="btnEndTurn" onclick="endTurn()" disabled>End turn</button>
+    <div style="flex:1;"></div>
+    <button class="btn btn-secondary btn-sm" onclick="location.reload()">Restart</button>
+  </div>
+</div>
+
+<script>
+const BOARD_SIZE = 22;
+const TOTAL_TURNS = 10;
+
+const CHARACTERS = [
+  { name:'Alice',   color:'#E24B4A', ability:'hand5',     abilityDesc:'Holds 5 cards' },
+  { name:'Bruno',   color:'#378ADD', ability:'interrupt',  abilityDesc:'Interrupt once' },
+  { name:'Carla',   color:'#1D9E75', ability:'lastBoost',  abilityDesc:'+1 if last' },
+  { name:'Diego',   color:'#BA7517', ability:'steal',      abilityDesc:'Steal once' },
+  { name:'Elena',   color:'#D4537E', ability:'predict',    abilityDesc:'Predict once' },
+  { name:'Franco',  color:'#7F77DD', ability:'copy',       abilityDesc:'Copy once' },
+];
+
+const ACTION_CARDS = [
+  { type:'vantaggio', name:'All advance 1',  effect:'all_fwd1',   desc:'Everyone moves 1 step forward' },
+  { type:'vantaggio', name:'Advance 1',      effect:'self_fwd1',  desc:'You move 1 step forward' },
+  { type:'vantaggio', name:'Draw 2 cards',   effect:'draw2',      desc:'Draw 2 action cards' },
+  { type:'vantaggio', name:'Last moves +2',  effect:'last_fwd2',  desc:'Last player moves 2 forward' },
+  { type:'vantaggio', name:'Double move',    effect:'dbl_move',   desc:'Next turn draw 2 movement cards, keep the best' },
+  { type:'svantaggio',name:'Skip a turn',    effect:'skip_other', desc:'Target opponent skips next turn' },
+  { type:'svantaggio',name:'Leader back -2', effect:'first_back2',desc:'Leader is pushed back 2 rows' },
+  { type:'svantaggio',name:'Discard card',   effect:'discard_other',desc:'Target opponent discards 1 card' },
+  { type:'svantaggio',name:'All back -1',    effect:'all_back1',  desc:'All opponents move back 1 row' },
+  { type:'oggetto',   name:'Ignore trap',    effect:'ignore_trap',desc:'Object: ignore the next trap you land on' },
+  { type:'oggetto',   name:'Boost +1 move',  effect:'boost_move', desc:'Object: +1 to your next movement card' },
+  { type:'oggetto',   name:'Ignore disadv.', effect:'ignore_disadv',desc:'Object: cancel next disadvantage played against you' },
+  { type:'evento',    name:'Remove trap',    effect:'rm_trap',    desc:'Remove a trap from the board' },
+  { type:'evento',    name:'Swap positions', effect:'swap_pos',   desc:'Swap your position with another player' },
+  { type:'trappola',  name:'Place trap',     effect:'place_trap', desc:'Place a trap on any row ahead of you' },
+  { type:'trappola',  name:'Double trap',    effect:'dbl_trap',   desc:'Place 2 traps on the board' },
+];
+
+const TUTORIALS = [
+  { step:'STEP 1 — MOVE', text:'Every turn starts with a <b>movement card</b>. Click "Draw movement" or the card on the left to reveal your move. You\'ll advance that many rows toward the cockpit. This phase cannot be interrupted!' },
+  { step:'STEP 2 — DRAW', text:'After moving, you automatically <b>draw 1 action card</b>. Action cards are the heart of the game — they let you help yourself or hurt others. Check your hand below.' },
+  { step:'STEP 3 — PLAY CARDS', text:'You can play <b>0, 1 or 2 action cards</b> from your hand. Click a card to select it, then hit "Play card". Object cards stay in front of you and activate automatically. When done, click "End turn".' },
+  { step:'STEP 4 — AI TURNS', text:'After you, the <b>3 AI passengers</b> take their turns automatically. Watch the board — they can use disadvantage cards against you! The turn counter advances at the start of each round.' },
+  { step:'STEP 5 — FINAL ZONE', text:'Rows 1–5 are the <b>Final Zone</b> (shown in orange). Here, you can advance <b>at most 2 rows per turn</b>, no matter what your movement card says. Use cards wisely to push through!' },
+  { step:'STEP 6 — WIN OR LOSE', text:'<b>Reach row 0</b> to win. If nobody makes it by the end of <b>turn 10</b>, everyone loses. The check happens after ALL players complete turn 10 — you can still win during the last turn!' },
+];
+
+let G = {};
+let selectedCardIdx = null;
+let tutorialIdx = 0;
+let phase = 'idle'; // idle, move, draw, play, ai, end
+
+function rnd(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+function shuffle(a){ let b=[...a]; for(let i=b.length-1;i>0;i--){let j=rnd(0,i);[b[i],b[j]]=[b[j],b[i]];} return b; }
+
+function selectChar(idx) {
+  document.querySelectorAll('.char-option').forEach(el => el.classList.remove('selected'));
+  document.querySelectorAll('.char-option')[idx].classList.add('selected');
+  G.playerCharIdx = idx;
+  document.getElementById('startBtn').disabled = false;
+}
+
+function startGame() {
+  document.getElementById('charSelect').style.display = 'none';
+  const ch = CHARACTERS[G.playerCharIdx];
+  G = {
+    turn: 1,
+    playerCharIdx: G.playerCharIdx,
+    players: [
+      { id:0, name:ch.name, color:ch.color, pos:BOARD_SIZE, hand:[], field:[], skip:false, dblMove:false, abilityUsed:false, isHuman:true, maxHand: ch.ability==='hand5'?5:4 },
+      { id:1, name:'AI-1', color:'#7F77DD', pos:BOARD_SIZE, hand:[], field:[], skip:false, dblMove:false, isHuman:false, maxHand:4 },
+      { id:2, name:'AI-2', color:'#1D9E75', pos:BOARD_SIZE, hand:[], field:[], skip:false, dblMove:false, isHuman:false, maxHand:4 },
+      { id:3, name:'AI-3', color:'#BA7517', pos:BOARD_SIZE, hand:[], field:[], skip:false, dblMove:false, isHuman:false, maxHand:4 },
+    ],
+    traps: {},
+    movDeck: buildMovDeck(),
+    actDeck: shuffle([...ACTION_CARDS,...ACTION_CARDS,...ACTION_CARDS]),
+    cardsPlayed: 0,
+    log: [],
+    phase: 'idle',
+    movDrawn: false,
+    actDrawn: false,
+  };
+  G.players.forEach(p => { for(let i=0;i<4;i++) dealAction(p); });
+  buildTurnTrack();
+  buildBoard();
+  renderAll();
+  startTurn();
+}
+
+function buildMovDeck() {
+  let d = [];
+  [[0,4],[1,28],[2,24],[3,16],[4,8],[5,4]].forEach(([v,c]) => { for(let i=0;i<c;i++) d.push(v); });
+  return shuffle(d);
+}
+
+function drawMov() {
+  if(!G.movDeck.length) G.movDeck = buildMovDeck();
+  return G.movDeck.shift();
+}
+
+function dealAction(p) {
+  if(!G.actDeck.length) G.actDeck = shuffle([...ACTION_CARDS,...ACTION_CARDS,...ACTION_CARDS]);
+  const c = G.actDeck.shift();
+  if(p.hand.length < p.maxHand) p.hand.push({...c, id: Math.random()});
+}
+
+function addLog(text, cls='log-system') {
+  G.log.unshift({ text, cls });
+  if(G.log.length > 50) G.log.pop();
+}
+
+function showNotif(text, dur=2000) {
+  const el = document.getElementById('notif');
+  el.textContent = text;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), dur);
+}
+
+function startTurn() {
+  G.cardsPlayed = 0;
+  G.movDrawn = false;
+  G.actDrawn = false;
+  selectedCardIdx = null;
+  G.phase = 'move';
+  updatePhase();
+  updateTutorial();
+  updateButtons();
+  renderAll();
+  addLog(`— Turn ${G.turn} begins —`, 'log-system');
+  renderLog();
+}
+
+function drawMovement() {
+  if(G.phase !== 'move' || G.movDrawn) return;
+  const you = G.players[0];
+  let mv = drawMov();
+  if(you.dblMove) {
+    const mv2 = drawMov();
+    mv = Math.max(mv, mv2);
+    you.dblMove = false;
+    addLog(`You drew [${mv}] and [${mv2}] (double move) — using ${mv}`, 'log-move');
+  }
+  let bonus = 0;
+  const boost = you.field.find(f => f.effect==='boost_move');
+  if(boost) { bonus=1; you.field = you.field.filter(f=>f!==boost); addLog('Boost +1 object activated!', 'log-card'); }
+  let finalMv = Math.max(0, mv+bonus);
+  if(you.pos <= 5 && finalMv > 2) { finalMv = 2; addLog('Final zone — movement capped at 2', 'log-event'); }
+  you.pos = Math.max(0, you.pos - finalMv);
+  addLog(`You drew [${mv}]${bonus?` +${bonus} bonus`:''}. Moving to row ${you.pos}.`, 'log-move');
+
+  // Check trap
+  if(G.traps[you.pos]) {
+    const ignTrap = you.field.find(f=>f.effect==='ignore_trap');
+    if(ignTrap) { you.field=you.field.filter(f=>f!==ignTrap); addLog('Trap! — Ignore Trap object saved you!','log-card'); }
+    else { you.pos = Math.min(BOARD_SIZE, you.pos+1); addLog('Trap! You were pushed back 1 row.','log-bad'); }
+    delete G.traps[you.pos];
+  }
+
+  G.movDrawn = true;
+
+  // Animate card
+  const mc = document.getElementById('movCard');
+  mc.classList.remove('back'); mc.classList.add('drawn');
+  mc.querySelector('.card-val').textContent = mv;
+  mc.querySelector('.card-label').textContent = 'rows forward';
+  document.getElementById('movResult').style.display = 'flex';
+  document.getElementById('movVal').textContent = finalMv;
+  document.getElementById('movDesc').textContent = you.pos === 0 ? '🏆 Cockpit reached!' : `Now at row ${you.pos}`;
+
+  if(you.pos <= 0) { endGame(true); return; }
+
+  // Carla ability
+  if(G.players[0].id === 0 && CHARACTERS[G.playerCharIdx].ability==='lastBoost') {
+    const last = G.players.reduce((w,p)=>p.pos>w.pos?p:w, G.players[0]);
+    if(last.id===0 && G.players.length>1) { G.players[0].pos=Math.max(0,G.players[0].pos-1); addLog('Carla ability: +1 (last place)!','log-card'); }
+  }
+
+  G.phase = 'draw';
+  updatePhase();
+  setTimeout(() => { drawActionPhase(); }, 600);
+}
+
+function drawActionPhase() {
+  dealAction(G.players[0]);
+  addLog('You drew 1 action card.', 'log-card');
+  G.actDrawn = true;
+  G.phase = 'play';
+  updatePhase();
+  updateTutorial();
+  updateButtons();
+  renderAll();
+}
+
+function playSelectedCard() {
+  if(selectedCardIdx === null || G.cardsPlayed >= 2) return;
+  const you = G.players[0];
+  const card = you.hand[selectedCardIdx];
+  if(!card) return;
+  you.hand.splice(selectedCardIdx, 1);
+  selectedCardIdx = null;
+  G.cardsPlayed++;
+  applyCard(you, card);
+  addLog(`You played [${card.name}].`, 'log-card');
+  if(G.players[0].pos <= 0) { endGame(true); return; }
+  updateButtons();
+  renderAll();
+  renderLog();
+  document.getElementById('playedCount').textContent = `Played: ${G.cardsPlayed} / 2`;
+}
+
+function applyCard(player, card) {
+  const others = G.players.filter(p=>p.id!==player.id);
+  const rOther = () => others[rnd(0,others.length-1)];
+  const front = () => G.players.reduce((b,p)=>p.pos<b.pos?p:b, G.players[0]);
+  const back = () => G.players.reduce((w,p)=>p.pos>w.pos?p:w, G.players[0]);
+
+  switch(card.effect) {
+    case 'all_fwd1':  G.players.forEach(p=>p.pos=Math.max(0,p.pos-1)); addLog('All passengers advance 1 row!','log-event'); break;
+    case 'self_fwd1': player.pos=Math.max(0,player.pos-1); addLog(`${player.name} advances 1 row.`,'log-card'); break;
+    case 'draw2':     dealAction(player); dealAction(player); addLog(`${player.name} draws 2 cards.`,'log-card'); break;
+    case 'last_fwd2': { const b=back(); b.pos=Math.max(0,b.pos-2); addLog(`${b.name} (last) advances 2!`,'log-event'); break; }
+    case 'dbl_move':  player.dblMove=true; addLog(`${player.name} gets double movement next turn!`,'log-card'); break;
+    case 'skip_other':{ const t=rOther(); const sh=t.field.find(f=>f.effect==='ignore_disadv'); if(sh){t.field=t.field.filter(f=>f!==sh);addLog(`${t.name}'s shield blocked the skip!`,'log-event');}else{t.skip=true;addLog(`${t.name} will skip next turn.`,'log-bad');} break; }
+    case 'first_back2':{ const f=front(); if(f.id!==player.id){f.pos=Math.min(BOARD_SIZE,f.pos+2);addLog(`${f.name} (leader) pushed back 2!`,'log-bad');} break; }
+    case 'discard_other':{ const t=rOther(); if(t.hand.length>0){const i=rnd(0,t.hand.length-1);t.hand.splice(i,1);addLog(`${t.name} discards 1 card.`,'log-bad');} break; }
+    case 'all_back1': others.forEach(p=>{p.pos=Math.min(BOARD_SIZE,p.pos+1);}); addLog('All opponents pushed back 1!','log-bad'); break;
+    case 'ignore_trap': player.field.push({...card}); addLog(`Object [Ignore Trap] placed in your field.`,'log-card'); break;
+    case 'boost_move':  player.field.push({...card}); addLog(`Object [Boost +1] placed in your field.`,'log-card'); break;
+    case 'ignore_disadv': player.field.push({...card}); addLog(`Object [Ignore Disadvantage] placed.`,'log-card'); break;
+    case 'rm_trap':   { const ks=Object.keys(G.traps); if(ks.length){delete G.traps[ks[rnd(0,ks.length-1)]];addLog('A trap was removed from the board.','log-event');}else{addLog('No traps on board.','log-system');} break; }
+    case 'swap_pos':  { const t=rOther(); [player.pos,t.pos]=[t.pos,player.pos]; addLog(`${player.name} swapped positions with ${t.name}!`,'log-event'); break; }
+    case 'place_trap':{ const row=rnd(Math.max(1,player.pos-8),Math.max(1,player.pos-1)); G.traps[row]=true; addLog(`Trap placed on row ${row}!`,'log-bad'); break; }
+    case 'dbl_trap':  { for(let i=0;i<2;i++){const row=rnd(1,BOARD_SIZE-1);G.traps[row]=true;} addLog('2 traps placed on the board!','log-bad'); break; }
+  }
+}
+
+function endTurn() {
+  if(G.phase !== 'play') return;
+  const you = G.players[0];
+  while(you.hand.length > you.maxHand) you.hand.pop();
+  addLog('You end your turn.','log-system');
+  G.phase = 'ai';
+  updatePhase();
+  updateButtons();
+  renderAll();
+  renderLog();
+  setTimeout(() => runAITurns(1), 500);
+}
+
+function runAITurns(idx) {
+  if(idx >= G.players.length) { afterAllTurns(); return; }
+  const ai = G.players[idx];
+  if(ai.skip) { ai.skip=false; addLog(`${ai.name} skips their turn.`,'log-system'); setTimeout(()=>runAITurns(idx+1),400); return; }
+  let mv = drawMov();
+  if(ai.dblMove){ const mv2=drawMov(); mv=Math.max(mv,mv2); ai.dblMove=false; }
+  let finalMv = mv;
+  if(ai.pos <= 5 && finalMv > 2) finalMv = 2;
+  ai.pos = Math.max(0, ai.pos - finalMv);
+  if(G.traps[ai.pos]){ ai.pos=Math.min(BOARD_SIZE,ai.pos+1); delete G.traps[ai.pos]; }
+  addLog(`${ai.name} draws [${mv}] → row ${ai.pos}.`,'log-move');
+  dealAction(ai);
+  // AI plays 1 random card
+  if(ai.hand.length > 0 && Math.random() > 0.3) {
+    const ci = rnd(0,ai.hand.length-1);
+    const c = ai.hand.splice(ci,1)[0];
+    applyCard(ai, c);
+    addLog(`${ai.name} plays [${c.name}].`,'log-card');
+  }
+  while(ai.hand.length > ai.maxHand) ai.hand.pop();
+  renderAll(); renderLog();
+  if(ai.pos <= 0) { endGame(false, ai.name); return; }
+  setTimeout(() => runAITurns(idx+1), 700);
+}
+
+function afterAllTurns() {
+  if(G.turn >= TOTAL_TURNS) { endGame('timeout'); return; }
+  G.turn++;
+  updateTurnTrack();
+  startTurn();
+}
+
+function endGame(result, aiWinner) {
+  const overlay = document.getElementById('endOverlay');
+  const box = document.getElementById('endBox');
+  const title = document.getElementById('endTitle');
+  const text = document.getElementById('endText');
+  overlay.style.display = 'flex';
+  if(result === true) {
+    box.className = 'overlay-box win';
+    title.textContent = '🏆 YOU WIN!';
+    text.textContent = `You reached the cockpit on turn ${G.turn}! The plane is saved — and you're the hero. Want to try again with a different character?`;
+  } else if(result === 'timeout') {
+    box.className = 'overlay-box loss';
+    title.textContent = '💥 EVERYONE LOSES';
+    text.textContent = `Turn 10 ended and nobody reached the cockpit. The plane goes down. All passengers lose together. Try again — the cockpit is closer than you think.`;
+  } else {
+    box.className = 'overlay-box loss';
+    title.textContent = `${aiWinner} WINS!`;
+    text.textContent = `${aiWinner} reached the cockpit before you. You lose — but the plane is saved. Try again and block them next time!`;
+  }
+}
+
+function updateTutorial() {
+  const t = TUTORIALS[Math.min(tutorialIdx, TUTORIALS.length-1)];
+  document.getElementById('tutorialStep').textContent = t.step;
+  document.getElementById('tutorialText').innerHTML = t.text;
+  if(G.phase === 'play' && tutorialIdx < 2) tutorialIdx = 2;
+  else if(G.phase === 'ai' && tutorialIdx < 3) { tutorialIdx = 3; const t2=TUTORIALS[3]; document.getElementById('tutorialStep').textContent=t2.step; document.getElementById('tutorialText').innerHTML=t2.text; }
+  if(G.turn === 1 && G.phase === 'move' && tutorialIdx === 0) { tutorialIdx = 0; }
+  else if(G.phase === 'move' && tutorialIdx < 1 ) tutorialIdx = 0;
+  if(G.players[0].pos <= 5 && tutorialIdx < 4) { tutorialIdx = 4; const t2=TUTORIALS[4]; document.getElementById('tutorialStep').textContent=t2.step; document.getElementById('tutorialText').innerHTML=t2.text; }
+  if(G.turn >= 9 && tutorialIdx < 5) { tutorialIdx=5; const t2=TUTORIALS[5]; document.getElementById('tutorialStep').textContent=t2.step; document.getElementById('tutorialText').innerHTML=t2.text; }
+}
+
+function updatePhase() {
+  ['ph1','ph2','ph3','ph4'].forEach((id,i) => {
+    const el = document.getElementById(id);
+    el.className = 'phase-pill';
+    const phases = ['move','draw','play','ai'];
+    const dones = { move:[], draw:['move'], play:['move','draw'], ai:['move','draw','play'] };
+    if(dones[G.phase] && dones[G.phase].includes(phases[i])) el.classList.add('done-phase');
+    if(G.phase === phases[i]) el.classList.add('active');
+  });
+}
+
+function updateButtons() {
+  document.getElementById('btnDraw').disabled = G.phase !== 'move' || G.movDrawn;
+  document.getElementById('btnPlayCard').disabled = G.phase !== 'play' || selectedCardIdx === null || G.cardsPlayed >= 2;
+  document.getElementById('btnEndTurn').disabled = G.phase !== 'play';
+}
+
+function buildTurnTrack() {
+  const el = document.getElementById('turnTrack');
+  el.innerHTML = '';
+  for(let i=1;i<=TOTAL_TURNS;i++) {
+    const pip = document.createElement('div');
+    pip.className = 'turn-pip' + (i >= 8 ? ' danger' : '');
+    pip.id = `pip${i}`;
+    pip.textContent = i;
+    el.appendChild(pip);
+  }
+  updateTurnTrack();
+}
+
+function updateTurnTrack() {
+  for(let i=1;i<=TOTAL_TURNS;i++) {
+    const pip = document.getElementById(`pip${i}`);
+    if(!pip) continue;
+    pip.className = 'turn-pip';
+    if(i < G.turn) pip.classList.add('done');
+    else if(i === G.turn) pip.classList.add('current');
+    else if(i >= 8) pip.classList.add('danger');
+  }
+}
+
+function buildBoard() {
+  const el = document.getElementById('boardRows');
+  el.innerHTML = '';
+  for(let row=1; row<=BOARD_SIZE; row++) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'board-row';
+    rowEl.id = `row${row}`;
+    const num = document.createElement('span');
+    num.className = 'row-num';
+    num.textContent = row;
+    rowEl.appendChild(num);
+    const cls = row <= 5 ? 'final' : 'normal';
+    for(let s=0;s<3;s++) {
+      const seat = document.createElement('div');
+      seat.className = `seat ${cls}`;
+      seat.id = `seat-L${row}-${s}`;
+      rowEl.appendChild(seat);
+    }
+    const corr = document.createElement('div');
+    corr.className = 'corridor';
+    rowEl.appendChild(corr);
+    for(let s=0;s<3;s++) {
+      const seat = document.createElement('div');
+      seat.className = `seat ${cls}`;
+      seat.id = `seat-R${row}-${s}`;
+      rowEl.appendChild(seat);
+    }
+    el.appendChild(rowEl);
+  }
+  if(BOARD_SIZE >= 5) {
+    const zoneLabel = document.createElement('div');
+    zoneLabel.className = 'zone-label';
+    zoneLabel.textContent = '▲ FINAL ZONE (rows 1-5)';
+    el.insertBefore(zoneLabel, el.children[5]);
+  }
+}
+
+function renderBoard() {
+  // Clear all pawns
+  document.querySelectorAll('.seat').forEach(s => { s.innerHTML=''; s.classList.remove('trap'); });
+  // Mark traps
+  Object.keys(G.traps).forEach(row => {
+    const s = document.getElementById(`seat-L${row}-1`);
+    if(s) s.classList.add('trap');
+  });
+  // Place players
+  G.players.forEach((p, pi) => {
+    if(p.pos <= 0 || p.pos > BOARD_SIZE) return;
+    const side = pi < 2 ? 'L' : 'R';
+    const seatIdx = pi % 2;
+    const seatEl = document.getElementById(`seat-${side}${p.pos}-${seatIdx}`);
+    if(seatEl) {
+      const pawn = document.createElement('div');
+      pawn.className = 'pawn';
+      pawn.style.background = p.color;
+      pawn.textContent = p.name[0];
+      seatEl.appendChild(pawn);
+    }
+  });
+}
+
+function renderHand() {
+  const el = document.getElementById('handArea');
+  el.innerHTML = '';
+  const you = G.players[0];
+  if(you.hand.length === 0) { el.innerHTML = '<span style="font-size:12px;color:#444466;">No cards in hand</span>'; return; }
+  you.hand.forEach((card, idx) => {
+    const div = document.createElement('div');
+    div.className = `action-card type-${card.type}${G.phase!=='play'?' disabled':''}${selectedCardIdx===idx?' selected':''}`;
+    div.innerHTML = `<span class="card-type-badge">${card.type.toUpperCase()}</span><span class="card-name">${card.name}</span><span class="card-effect">${card.desc}</span>`;
+    if(G.phase === 'play') div.onclick = () => { selectedCardIdx = idx; renderHand(); updateButtons(); };
+    el.appendChild(div);
+  });
+}
+
+function renderPlayers() {
+  const el = document.getElementById('playerCards');
+  el.innerHTML = '';
+  G.players.forEach(p => {
+    const div = document.createElement('div');
+    div.className = `player-card ${p.isHuman?'you':'ai'}`;
+    const tag = p.isHuman ? '<span class="you-tag">YOU</span>' : '<span class="ai-tag">AI</span>';
+    const posText = p.pos <= 0 ? '🏆 In cockpit!' : `Row ${p.pos} / ${BOARD_SIZE}`;
+    const fieldHtml = p.field.length > 0 ? `<div class="player-field">${p.field.map(f=>`<span class="field-obj">${f.name}</span>`).join('')}</div>` : '';
+    div.innerHTML = `${tag}<div class="player-name" style="color:${p.color}">${p.name}</div><div class="player-pos">Position: <span>${posText}</span></div><div class="player-hand-count">Cards in hand: ${p.hand.length} / ${p.maxHand}</div>${fieldHtml}`;
+    el.appendChild(div);
+  });
+}
+
+function renderLog() {
+  const el = document.getElementById('logArea');
+  el.innerHTML = G.log.map(l => `<div class="log-entry ${l.cls}">${l.text}</div>`).join('');
+}
+
+function renderAll() {
+  renderBoard();
+  renderHand();
+  renderPlayers();
+  document.getElementById('playedCount').textContent = `Played: ${G.cardsPlayed} / 2`;
+  updateTurnTrack();
+  updatePhase();
+  updateTutorial();
+}
+</script>
+</body>
+</html>
